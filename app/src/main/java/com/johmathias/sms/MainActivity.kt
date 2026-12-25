@@ -43,6 +43,9 @@ sealed interface Screen {
     data object Home : Screen
     data class Chat(val thread: ThreadItem) : Screen
     data class Compose(val to: String, val body: String) : Screen
+    data object Settings : Screen
+    data object Archived : Screen
+    data object Deleted : Screen
 }
 
 class MainActivity : ComponentActivity() {
@@ -115,6 +118,8 @@ fun App(
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val store = remember { Store(ctx) }
+    val toast = { msg: String -> Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show() }
 
     var granted by remember { mutableStateOf(hasCorePermissions(ctx)) }
     var isDefault by remember { mutableStateOf(SmsRepo.isDefault(ctx)) }
@@ -183,7 +188,9 @@ fun App(
         }
     }
 
-    BackHandler(enabled = screen !is Screen.Home) { screen = Screen.Home }
+    BackHandler(enabled = screen !is Screen.Home) {
+        screen = if (screen is Screen.Deleted) Screen.Settings else Screen.Home
+    }
 
     val makeDefault = { requestDefault(ctx, roleLauncher) }
 
@@ -195,10 +202,14 @@ fun App(
     when (val s = screen) {
         is Screen.Home -> HomeScreen(
             threads = threads,
+            store = store,
             isDefault = isDefault,
             onMakeDefault = makeDefault,
             onOpen = { screen = Screen.Chat(it) },
             onCompose = { screen = Screen.Compose("", "") },
+            onSettings = { screen = Screen.Settings },
+            onArchived = { screen = Screen.Archived },
+            onToast = toast,
         )
 
         is Screen.Chat -> {
@@ -213,14 +224,26 @@ fun App(
                 thread = s.thread,
                 msgs = msgs,
                 isDefault = isDefault,
+                pinned = s.thread.id in store.pinned,
                 onMakeDefault = makeDefault,
                 onBack = { screen = Screen.Home },
                 onSend = { body ->
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) { SmsRepo.send(ctx, s.thread.address, body) }
-                        if (!ok) Toast.makeText(ctx, "Could not send the text", Toast.LENGTH_SHORT).show()
+                        if (!ok) toast("Could not send the text")
                         tick++
                     }
+                },
+                onPin = { store.togglePin(s.thread.id) },
+                onArchive = {
+                    store.archive(s.thread.id)
+                    toast("Archived")
+                    screen = Screen.Home
+                },
+                onDelete = {
+                    store.delete(s.thread.id)
+                    toast("Moved to Recently deleted")
+                    screen = Screen.Home
                 },
             )
         }
@@ -237,8 +260,38 @@ fun App(
                     if (ok) {
                         screen = Screen.Home
                     } else {
-                        Toast.makeText(ctx, "Could not send the text", Toast.LENGTH_SHORT).show()
+                        toast("Could not send the text")
                     }
+                    tick++
+                }
+            },
+        )
+
+        is Screen.Settings -> SettingsScreen(
+            isDefault = isDefault,
+            onBack = { screen = Screen.Home },
+            onMakeDefault = makeDefault,
+            onArchived = { screen = Screen.Archived },
+            onDeleted = { screen = Screen.Deleted },
+        )
+
+        is Screen.Archived -> ArchivedScreen(
+            threads = threads,
+            store = store,
+            onBack = { screen = Screen.Home },
+            onOpen = { screen = Screen.Chat(it) },
+            onToast = toast,
+        )
+
+        is Screen.Deleted -> DeletedScreen(
+            threads = threads,
+            store = store,
+            isDefault = isDefault,
+            onBack = { screen = Screen.Settings },
+            onDeleteForever = { t ->
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) { SmsRepo.deleteThread(ctx, t.id) }
+                    if (ok) store.purge(t.id) else toast("Could not delete")
                     tick++
                 }
             },

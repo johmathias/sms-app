@@ -205,4 +205,14 @@ object SmsRepo {
         if (da.length < 7 || db.length < 7) return false
         return da.takeLast(9) == db.takeLast(9)
     }
+
+    /** Erase a whole conversation from the phone. Only works while this is the default SMS app. */
+    fun deleteThread(ctx: Context, threadId: Long): Boolean = try {
+        ctx.contentResolver.delete(
+            Telephony.Sms.CONTENT_URI, "thread_id = ?", arrayOf(threadId.toString()),
+        )
+        true
+    } catch (e: Exception) {
+        false
+    }
 }
