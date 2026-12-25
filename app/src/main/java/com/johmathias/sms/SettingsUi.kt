@@ -146,9 +146,9 @@ fun SettingsScreen(
 
                 "chat" -> {
                     SectionLabel("Default background")
-                    WallPicker(prefs.wall, "global") { prefs.setWall(it) }
+                    WallPicker(prefs.wall, "global") { prefs.updateWall(it) }
                     SectionLabel("Bubbles")
-                    BubblePicker(prefs.bub) { prefs.setBub(it) }
+                    BubblePicker(prefs.bub) { prefs.updateBub(it) }
                     Note("A chat with its own background or bubbles keeps them. Change those inside the chat.")
                 }
 
@@ -200,7 +200,7 @@ fun SettingsScreen(
                             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Txt(q, 16, modifier = Modifier.weight(1f))
                                 Box(
-                                    Modifier.clip(RoundedCornerShape(50)).clickable { prefs.setQuick(prefs.quick.filterIndexed { j, _ -> j != i }) }.padding(10.dp),
+                                    Modifier.clip(RoundedCornerShape(50)).clickable { prefs.updateQuick(prefs.quick.filterIndexed { j, _ -> j != i }) }.padding(10.dp),
                                 ) { Txt("✕", 15, color = p.sub) }
                             }
                         }
@@ -214,7 +214,7 @@ fun SettingsScreen(
                             )
                             Spacer(Modifier.width(10.dp))
                             PillButton("Add", {
-                                prefs.setQuick(prefs.quick + draft.trim())
+                                prefs.updateQuick(prefs.quick + draft.trim())
                                 draft = ""
                             }, enabled = draft.isNotBlank())
                         }

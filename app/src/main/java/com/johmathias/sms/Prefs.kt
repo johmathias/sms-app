@@ -151,17 +151,17 @@ class Prefs(context: Context) {
         }
     }
 
-    fun setWall(w: WallCfg) {
+    fun updateWall(w: WallCfg) {
         wall = w
         sp.edit().putString("wall", w.toJson().toString()).apply()
     }
 
-    fun setBub(b: BubCfg) {
+    fun updateBub(b: BubCfg) {
         bub = b
         sp.edit().putString("bub", b.toJson().toString()).apply()
     }
 
-    fun setQuick(list: List<String>) {
+    fun updateQuick(list: List<String>) {
         quick = list
         sp.edit().putString("quick", JSONArray(list).toString()).apply()
     }
