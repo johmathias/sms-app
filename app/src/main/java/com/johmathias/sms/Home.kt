@@ -45,10 +45,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -92,8 +95,8 @@ private val spamWords = listOf(
 fun isSpam(t: ThreadItem): Boolean =
     t.name.trim() == t.address.trim() && spamWords.any { t.snippet.contains(it, ignoreCase = true) }
 
-private fun labelOf(t: ThreadItem): String? = when {
-    isSpam(t) -> "Spam"
+fun labelOf(t: ThreadItem, spamOn: Boolean, store: Store): String? = when {
+    spamOn && t.id !in store.notSpam && isSpam(t) -> "Spam"
     isUnknown(t) -> "Unknown"
     else -> null
 }
@@ -226,31 +229,54 @@ private fun UnreadDot(modifier: Modifier = Modifier, dim: Dp = 20.dp) {
 fun CardBody(
     t: ThreadItem,
     modifier: Modifier = Modifier,
+    label: String? = null,
+    locked: Boolean = false,
+    hiddenMark: Boolean = false,
+    selectMode: Boolean = false,
+    selected: Boolean = false,
     onClick: () -> Unit = {},
     onLong: (() -> Unit)? = null,
 ) {
     val p = LocalPal.current
     val ctx = LocalContext.current
     val shape = RoundedCornerShape(28.dp)
-    val label = labelOf(t)
+    val tag = if (hiddenMark) "Hidden" else label
     Row(
         modifier
             .fillMaxWidth()
             .clip(shape)
             .background(p.card)
-            .border(0.5.dp, p.fg.copy(alpha = 0.10f), shape)
+            .border(if (selected) 1.5.dp else 0.5.dp, if (selected) p.fg else p.fg.copy(alpha = 0.10f), shape)
             .combinedClickable(onClick = onClick, onLongClick = onLong)
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        if (selectMode) {
+            Box(
+                Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) p.accentBg else Color.Transparent)
+                    .border(1.5.dp, if (selected) p.accentBg else p.sub, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { if (selected) Txt("✓", 14, FontWeight.Bold, p.accentFg) }
+        }
         Box {
-            Avatar(t.name, 52.dp)
+            Avatar(t.name, 52.dp, if (locked) null else t.photo)
             if (t.unread > 0) UnreadDot(Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp), 18.dp)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Txt(t.name, 18, FontWeight.Bold, maxLines = 1)
-            Txt(t.snippet, 16, color = p.sub, maxLines = 2)
+            if (locked) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Lock, null, tint = p.sub, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Txt("Locked chat", 16, color = p.sub, maxLines = 1)
+                }
+            } else {
+                Txt(t.snippet, 16, color = p.sub, maxLines = 2)
+            }
         }
         Column(
             Modifier.align(Alignment.Top),
@@ -258,13 +284,13 @@ fun CardBody(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Txt(formatTime(ctx, t.date), 13, color = p.sub)
-            if (label != null) {
+            if (tag != null) {
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(50))
                         .background(p.track)
                         .padding(horizontal = 12.dp, vertical = 5.dp),
-                ) { Txt(label, 14, color = p.sub) }
+                ) { Txt(tag, 14, color = p.sub) }
             }
         }
     }
@@ -282,6 +308,11 @@ private fun ActionBubble(label: String, bg: Color, fg: Color, onClick: () -> Uni
 @Composable
 fun SwipeCard(
     t: ThreadItem,
+    label: String?,
+    locked: Boolean,
+    hiddenMark: Boolean,
+    selectMode: Boolean,
+    selected: Boolean,
     onClick: () -> Unit,
     onLong: () -> Unit,
     onArchive: () -> Unit,
@@ -292,22 +323,25 @@ fun SwipeCard(
     val anim = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp)) {
-        Row(
-            Modifier.matchParentSize().padding(end = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ActionBubble("Archive", p.track, p.fg) {
-                scope.launch { anim.snapTo(0f) }
-                onArchive()
-            }
-            ActionBubble("Delete", p.danger, Color.White) {
-                scope.launch { anim.snapTo(0f) }
-                onDelete()
+        if (!selectMode) {
+            Row(
+                Modifier.matchParentSize().padding(end = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ActionBubble("Archive", p.track, p.fg) {
+                    scope.launch { anim.snapTo(0f) }
+                    onArchive()
+                }
+                ActionBubble("Delete", p.danger, Color.White) {
+                    scope.launch { anim.snapTo(0f) }
+                    onDelete()
+                }
             }
         }
-        CardBody(
-            t,
+        val drag = if (selectMode) {
+            Modifier
+        } else {
             Modifier
                 .offset { IntOffset(anim.value.roundToInt(), 0) }
                 .draggable(
@@ -318,7 +352,10 @@ fun SwipeCard(
                     onDragStopped = {
                         scope.launch { anim.animateTo(if (anim.value < -maxPx / 2f) -maxPx else 0f) }
                     },
-                ),
+                )
+        }
+        CardBody(
+            t, drag, label, locked, hiddenMark, selectMode, selected,
             onClick = {
                 if (anim.value < -1f) scope.launch { anim.animateTo(0f) } else onClick()
             },
@@ -330,13 +367,13 @@ fun SwipeCard(
 // ---------- pinned row ----------
 
 @Composable
-private fun PinnedItem(t: ThreadItem, modifier: Modifier, onClick: () -> Unit, onLong: () -> Unit) {
+private fun PinnedItem(t: ThreadItem, locked: Boolean, modifier: Modifier, onClick: () -> Unit, onLong: () -> Unit) {
     val p = LocalPal.current
     Column(
         modifier.combinedClickable(onClick = onClick, onLongClick = onLong),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (t.unread > 0) {
+        if (t.unread > 0 && !locked) {
             Box(
                 Modifier
                     .height(28.dp)
@@ -350,7 +387,7 @@ private fun PinnedItem(t: ThreadItem, modifier: Modifier, onClick: () -> Unit, o
         }
         Spacer(Modifier.height(6.dp))
         Box {
-            Avatar(t.name, 68.dp)
+            Avatar(t.name, 68.dp, if (locked) null else t.photo)
             if (t.unread > 0) UnreadDot(Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp), 22.dp)
         }
         Spacer(Modifier.height(6.dp))
@@ -359,11 +396,11 @@ private fun PinnedItem(t: ThreadItem, modifier: Modifier, onClick: () -> Unit, o
 }
 
 @Composable
-private fun PinnedRow(items: List<ThreadItem>, onOpen: (ThreadItem) -> Unit, onLong: (ThreadItem) -> Unit) {
+private fun PinnedRow(items: List<ThreadItem>, store: Store, onOpen: (ThreadItem) -> Unit, onLong: (ThreadItem) -> Unit) {
     if (items.size <= 3) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             items.forEach { t ->
-                PinnedItem(t, Modifier.weight(1f), { onOpen(t) }, { onLong(t) })
+                PinnedItem(t, t.id in store.locked, Modifier.weight(1f), { onOpen(t) }, { onLong(t) })
             }
         }
     } else {
@@ -371,7 +408,7 @@ private fun PinnedRow(items: List<ThreadItem>, onOpen: (ThreadItem) -> Unit, onL
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
             items.forEach { t ->
-                PinnedItem(t, Modifier.width(112.dp), { onOpen(t) }, { onLong(t) })
+                PinnedItem(t, t.id in store.locked, Modifier.width(112.dp), { onOpen(t) }, { onLong(t) })
             }
         }
     }
@@ -384,12 +421,18 @@ fun ThreadMenu(
     t: ThreadItem,
     pinned: Boolean,
     archived: Boolean,
+    locked: Boolean,
+    hidden: Boolean,
+    showSecret: Boolean,
     onDismiss: () -> Unit,
     onPin: () -> Unit,
     onArchive: () -> Unit,
     onDelete: () -> Unit,
+    onSecret: (String) -> Unit,
+    onQuick: (String) -> Unit,
 ) {
     val p = LocalPal.current
+    val prefs = LocalPrefs.current
     val none = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(24.dp)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -403,7 +446,7 @@ fun ThreadMenu(
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                CardBody(t)
+                CardBody(t, locked = locked)
                 Column(
                     Modifier
                         .fillMaxWidth()
@@ -413,7 +456,28 @@ fun ThreadMenu(
                 ) {
                     MenuItem(if (pinned) "Unpin" else "Pin to top", p.fg) { onDismiss(); onPin() }
                     MenuItem(if (archived) "Unarchive" else "Archive", p.fg) { onDismiss(); onArchive() }
+                    if (showSecret) {
+                        MenuItem(if (locked) "Remove lock" else "Lock chat", p.fg) { onDismiss(); onSecret(if (locked) "unlock" else "lock") }
+                        MenuItem(if (hidden) "Unhide chat" else "Hide chat", p.fg) { onDismiss(); onSecret(if (hidden) "unhide" else "hide") }
+                    }
                     MenuItem("Delete", p.danger) { onDismiss(); onDelete() }
+                }
+                if (prefs.quick.isNotEmpty() && !locked) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        prefs.quick.forEach { q ->
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(p.card)
+                                    .border(0.5.dp, p.fg.copy(alpha = 0.10f), RoundedCornerShape(50))
+                                    .clickable { onDismiss(); onQuick(q) }
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                            ) { Txt(q, 14, FontWeight.Medium) }
+                        }
+                    }
                 }
             }
         }
@@ -421,7 +485,7 @@ fun ThreadMenu(
 }
 
 @Composable
-private fun MenuItem(label: String, color: Color, onClick: () -> Unit) {
+fun MenuItem(label: String, color: Color, onClick: () -> Unit) {
     Box(
         Modifier.fillMaxWidth().height(54.dp).clickable(onClick = onClick).padding(horizontal = 22.dp),
         contentAlignment = Alignment.CenterStart,
@@ -431,32 +495,85 @@ private fun MenuItem(label: String, color: Color, onClick: () -> Unit) {
 // ---------- Home ----------
 
 @Composable
+private fun TopMenu(onDismiss: () -> Unit, items: List<Pair<String, () -> Unit>>) {
+    val p = LocalPal.current
+    val shape = RoundedCornerShape(22.dp)
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
+                .navigationBarsPadding()
+                .padding(end = 16.dp, bottom = 96.dp),
+            contentAlignment = Alignment.BottomEnd,
+        ) {
+            Column(
+                Modifier
+                    .width(250.dp)
+                    .clip(shape)
+                    .background(p.card)
+                    .border(0.5.dp, p.fg.copy(alpha = 0.12f), shape),
+            ) {
+                items.forEach { (label, act) -> MenuItem(label, p.fg) { onDismiss(); act() } }
+            }
+        }
+    }
+}
+
+@Composable
 fun HomeScreen(
     threads: List<ThreadItem>,
-    store: Store,
     isDefault: Boolean,
     onMakeDefault: () -> Unit,
     onOpen: (ThreadItem) -> Unit,
     onCompose: () -> Unit,
     onSettings: () -> Unit,
     onArchived: () -> Unit,
+    onDeleted: () -> Unit,
+    onSecretCode: () -> Unit,
+    onMarkAllRead: () -> Unit,
+    onMarkRead: (Set<Long>) -> Unit,
+    onSecret: (ThreadItem, String) -> Unit,
+    onQuickSend: (ThreadItem, String) -> Unit,
     onToast: (String) -> Unit,
 ) {
     val p = LocalPal.current
+    val store = LocalStore.current
+    val prefs = LocalPrefs.current
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var menuFor by remember { mutableStateOf<ThreadItem?>(null) }
-    BackHandler(enabled = searching) {
-        searching = false
-        query = ""
+    var topMenu by remember { mutableStateOf(false) }
+    var reveal by remember { mutableStateOf(false) }
+    var selecting by remember { mutableStateOf(false) }
+    var sel by remember { mutableStateOf(setOf<Long>()) }
+    BackHandler(enabled = searching || selecting) {
+        if (selecting) {
+            selecting = false
+            sel = emptySet()
+        } else {
+            searching = false
+            query = ""
+        }
+    }
+    // typing the secret code in Search shows the hidden chats
+    LaunchedEffect(query) {
+        if (query.isNotBlank() && prefs.hasCode() && prefs.codeMatches(query)) {
+            reveal = true
+            query = ""
+            searching = false
+        }
     }
 
-    val visible = threads.filter { it.id !in store.deleted && it.id !in store.archived }
+    val visible = threads.filter {
+        it.id !in store.deleted && it.id !in store.archived && (it.id !in store.hidden || reveal)
+    }
     val pinned = store.pinned.mapNotNull { id -> visible.firstOrNull { it.id == id } }
     val rest = visible.filter { it.id !in store.pinned }
-    val unreadChats = visible.count { it.unread > 0 }
+    val unreadChats = visible.count { it.unread > 0 && it.id !in store.hidden }
     val found = if (query.isBlank()) emptyList() else visible.filter {
-        it.name.contains(query, true) || it.snippet.contains(query, true) || it.address.contains(query)
+        it.name.contains(query, true) || it.address.contains(query) ||
+            (it.id !in store.locked && it.snippet.contains(query, true))
     }
     val doArchive = { t: ThreadItem ->
         store.archive(t.id)
@@ -466,21 +583,38 @@ fun HomeScreen(
         store.delete(t.id)
         onToast("Moved to Recently deleted")
     }
+    val toggleSel = { t: ThreadItem -> sel = if (t.id in sel) sel - t.id else sel + t.id }
     val pill = RoundedCornerShape(28.dp)
+
+    @Composable
+    fun Row1(t: ThreadItem) {
+        SwipeCard(
+            t,
+            label = labelOf(t, prefs.spam.value, store),
+            locked = t.id in store.locked,
+            hiddenMark = reveal && t.id in store.hidden,
+            selectMode = selecting,
+            selected = t.id in sel,
+            onClick = { if (selecting) toggleSel(t) else onOpen(t) },
+            onLong = { if (!selecting) menuFor = t },
+            onArchive = { doArchive(t) },
+            onDelete = { doDelete(t) },
+        )
+    }
 
     Box(Modifier.fillMaxSize().background(p.bg)) {
         Box(Modifier.fillMaxWidth().height(380.dp)) {
-            GradientHeader(Modifier.fillMaxSize())
+            if (prefs.wall.kind == "gradient") {
+                GradientWall(prefs.wall, Modifier.fillMaxSize())
+            } else {
+                GradientHeader(Modifier.fillMaxSize())
+            }
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, p.bg))))
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 140.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 150.dp)) {
             if (query.isNotBlank()) {
                 item { Spacer(Modifier.statusBarsPadding().height(16.dp)) }
-                items(found, key = { it.id }) { t ->
-                    Box(Modifier.padding(horizontal = 12.dp, vertical = 5.dp)) {
-                        CardBody(t, onClick = { onOpen(t) }, onLong = { menuFor = t })
-                    }
-                }
+                items(found, key = { it.id }) { t -> Row1(t) }
                 if (found.isEmpty()) {
                     item {
                         Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
@@ -499,37 +633,53 @@ fun HomeScreen(
                     ) {
                         Logo(unreadChats)
                         Spacer(Modifier.width(10.dp))
-                        Txt("Messages", 36, FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1)
+                        Txt(
+                            if (selecting) "${sel.size} selected" else "Messages",
+                            if (selecting) 28 else 36, FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1,
+                        )
+                        if (!selecting) {
+                            Row(
+                                Modifier
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(p.card)
+                                    .border(0.5.dp, p.fg.copy(alpha = 0.10f), RoundedCornerShape(50))
+                                    .clickable(onClick = onArchived)
+                                    .padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ArchiveIcon(p.fg, 18.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Txt("Archived", 15, FontWeight.Medium)
+                            }
+                        }
+                    }
+                }
+                if (reveal) {
+                    item {
                         Row(
                             Modifier
-                                .height(44.dp)
+                                .padding(horizontal = 24.dp, vertical = 4.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(p.card)
                                 .border(0.5.dp, p.fg.copy(alpha = 0.10f), RoundedCornerShape(50))
-                                .clickable(onClick = onArchived)
-                                .padding(horizontal = 16.dp),
+                                .clickable { reveal = false }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ArchiveIcon(p.fg, 18.dp)
-                            Spacer(Modifier.width(8.dp))
-                            Txt("Archived", 15, FontWeight.Medium)
+                            Txt("Hidden chats showing · ", 14, color = p.sub)
+                            Txt("Hide again", 14, FontWeight.Medium)
                         }
                     }
                 }
                 if (!isDefault) item { DefaultBanner(onMakeDefault) }
                 if (pinned.isNotEmpty()) {
-                    item { PinnedRow(pinned, onOpen) { menuFor = it } }
+                    item {
+                        PinnedRow(pinned, store, { if (selecting) toggleSel(it) else onOpen(it) }) { if (!selecting) menuFor = it }
+                    }
                     item { Spacer(Modifier.height(6.dp)) }
                 }
-                items(rest, key = { it.id }) { t ->
-                    SwipeCard(
-                        t,
-                        onClick = { onOpen(t) },
-                        onLong = { menuFor = t },
-                        onArchive = { doArchive(t) },
-                        onDelete = { doDelete(t) },
-                    )
-                }
+                items(rest, key = { it.id }) { t -> Row1(t) }
                 if (visible.isEmpty()) {
                     item {
                         Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
@@ -548,60 +698,115 @@ fun HomeScreen(
                 .height(170.dp)
                 .background(Brush.verticalGradient(listOf(Color.Transparent, p.bg.copy(alpha = 0.92f), p.bg))),
         )
-        Row(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        if (selecting) {
             Row(
                 Modifier
-                    .weight(1f)
-                    .height(56.dp)
-                    .clip(pill)
-                    .background(p.card)
-                    .border(0.5.dp, p.fg.copy(alpha = 0.12f), pill)
-                    .clickable { searching = true }
-                    .padding(horizontal = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Filled.Search, null, tint = p.sub, modifier = Modifier.size(22.dp))
-                Spacer(Modifier.width(10.dp))
-                if (searching) {
-                    PillField(query, { query = it }, "Search messages", Modifier.weight(1f), autoFocus = true)
-                } else {
-                    Txt("Search", 16, color = p.sub)
-                }
+                val on = sel.isNotEmpty()
+                PillButton("Read", {
+                    onMarkRead(sel)
+                    selecting = false
+                    sel = emptySet()
+                }, Modifier.weight(1f), enabled = on)
+                PillButton("Archive", {
+                    sel.forEach { store.archive(it) }
+                    onToast("Archived")
+                    selecting = false
+                    sel = emptySet()
+                }, Modifier.weight(1f), enabled = on)
+                PillButton("Delete", {
+                    sel.forEach { store.delete(it) }
+                    onToast("Moved to Recently deleted")
+                    selecting = false
+                    sel = emptySet()
+                }, Modifier.weight(1f), enabled = on)
+                PillButton("Cancel", {
+                    selecting = false
+                    sel = emptySet()
+                }, Modifier.weight(1f))
             }
-            Box(
+        } else {
+            Row(
                 Modifier
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    .background(p.card)
-                    .border(0.5.dp, p.fg.copy(alpha = 0.12f), CircleShape)
-                    .clickable(onClick = onSettings),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Filled.Settings, "Settings", tint = p.fg, modifier = Modifier.size(24.dp)) }
-            Box(
-                Modifier.size(56.dp).clip(CircleShape).background(p.accentBg).clickable(onClick = onCompose),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Filled.Edit, "New message", tint = p.accentFg) }
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .height(56.dp)
+                        .clip(pill)
+                        .background(p.card)
+                        .border(0.5.dp, p.fg.copy(alpha = 0.12f), pill)
+                        .clickable { searching = true }
+                        .padding(start = 18.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.Search, null, tint = p.sub, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(10.dp))
+                    if (searching) {
+                        PillField(query, { query = it }, "Search messages", Modifier.weight(1f), autoFocus = true)
+                    } else {
+                        Txt("Search", 16, color = p.sub, modifier = Modifier.weight(1f))
+                    }
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).clickable { topMenu = true },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Filled.MoreVert, "More", tint = p.fg) }
+                }
+                Box(
+                    Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(p.card)
+                        .border(0.5.dp, p.fg.copy(alpha = 0.12f), CircleShape)
+                        .clickable(onClick = onSettings),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Filled.Settings, "Settings", tint = p.fg, modifier = Modifier.size(24.dp)) }
+                Box(
+                    Modifier.size(56.dp).clip(CircleShape).background(p.accentBg).clickable(onClick = onCompose),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Filled.Edit, "New message", tint = p.accentFg) }
+            }
         }
     }
 
+    if (topMenu) {
+        TopMenu(
+            { topMenu = false },
+            listOf(
+                "Mark all as read" to { onMarkAllRead() },
+                "Select chats" to { selecting = true; sel = emptySet() },
+                "Recently deleted" to onDeleted,
+                "Secret code" to onSecretCode,
+                "Settings" to onSettings,
+            ),
+        )
+    }
     menuFor?.let { t ->
         ThreadMenu(
             t = t,
             pinned = t.id in store.pinned,
             archived = false,
+            locked = t.id in store.locked,
+            hidden = t.id in store.hidden,
+            showSecret = true,
             onDismiss = { menuFor = null },
             onPin = { store.togglePin(t.id) },
             onArchive = { doArchive(t) },
             onDelete = { doDelete(t) },
+            onSecret = { onSecret(t, it) },
+            onQuick = { onQuickSend(t, it) },
         )
     }
 }
@@ -627,12 +832,12 @@ fun ScreenHeader(title: String, onBack: () -> Unit) {
 @Composable
 fun ArchivedScreen(
     threads: List<ThreadItem>,
-    store: Store,
     onBack: () -> Unit,
     onOpen: (ThreadItem) -> Unit,
     onToast: (String) -> Unit,
 ) {
     val p = LocalPal.current
+    val store = LocalStore.current
     var menuFor by remember { mutableStateOf<ThreadItem?>(null) }
     val list = threads.filter { it.id in store.archived && it.id !in store.deleted }
     Column(Modifier.fillMaxSize().background(p.bg)) {
@@ -657,10 +862,15 @@ fun ArchivedScreen(
             t = t,
             pinned = false,
             archived = true,
+            locked = false,
+            hidden = false,
+            showSecret = false,
             onDismiss = { menuFor = null },
             onPin = { store.unarchive(t.id); store.togglePin(t.id) },
             onArchive = { store.unarchive(t.id); onToast("Moved back to Home") },
             onDelete = { store.delete(t.id); onToast("Moved to Recently deleted") },
+            onSecret = {},
+            onQuick = {},
         )
     }
 }
@@ -668,12 +878,13 @@ fun ArchivedScreen(
 @Composable
 fun DeletedScreen(
     threads: List<ThreadItem>,
-    store: Store,
     isDefault: Boolean,
     onBack: () -> Unit,
     onDeleteForever: (ThreadItem) -> Unit,
+    onDeleteMsgForever: (DelMsg) -> Unit,
 ) {
     val p = LocalPal.current
+    val store = LocalStore.current
     val list = threads.filter { it.id in store.deleted }
     Column(Modifier.fillMaxSize().background(p.bg)) {
         ScreenHeader("Recently deleted", onBack)
@@ -681,7 +892,7 @@ fun DeletedScreen(
             item {
                 Box(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
                     Txt(
-                        "These chats are hidden from Home. Restore them, or delete them forever from this phone.",
+                        "Kept for 30 days, then removed. Restore them, or delete them forever from this phone.",
                         14, color = p.sub,
                     )
                 }
@@ -707,7 +918,28 @@ fun DeletedScreen(
                     }
                 }
             }
-            if (list.isEmpty()) {
+            items(store.delMsgs, key = { "m${it.id}" }) { d ->
+                val shape = RoundedCornerShape(24.dp)
+                val who = threads.firstOrNull { it.id == d.thread }?.name ?: "a chat"
+                Column(
+                    Modifier
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(p.card)
+                        .border(0.5.dp, p.fg.copy(alpha = 0.10f), shape)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Txt("Message in $who", 13, color = p.sub)
+                    Txt(d.body, 16, maxLines = 3)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PillButton("Restore", { store.restoreMsg(d.id) })
+                        PillButton("Delete forever", { onDeleteMsgForever(d) }, enabled = isDefault)
+                    }
+                }
+            }
+            if (list.isEmpty() && store.delMsgs.isEmpty()) {
                 item {
                     Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
                         Txt("Nothing deleted", 15, color = p.sub)
@@ -718,49 +950,3 @@ fun DeletedScreen(
     }
 }
 
-@Composable
-private fun SettingsRow(title: String, value: String, onClick: (() -> Unit)?) {
-    val p = LocalPal.current
-    val shape = RoundedCornerShape(24.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 5.dp)
-            .clip(shape)
-            .background(p.card)
-            .border(0.5.dp, p.fg.copy(alpha = 0.10f), shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Txt(title, 17, modifier = Modifier.weight(1f))
-        Txt(value, 15, color = p.sub)
-    }
-}
-
-@Composable
-fun SettingsScreen(
-    isDefault: Boolean,
-    onBack: () -> Unit,
-    onMakeDefault: () -> Unit,
-    onArchived: () -> Unit,
-    onDeleted: () -> Unit,
-) {
-    val p = LocalPal.current
-    Column(Modifier.fillMaxSize().background(p.bg).navigationBarsPadding()) {
-        ScreenHeader("Settings", onBack)
-        SettingsRow(
-            "Default messaging app",
-            if (isDefault) "Yes" else "Not yet - tap",
-            if (isDefault) null else onMakeDefault,
-        )
-        SettingsRow("Archived chats", "›", onArchived)
-        SettingsRow("Recently deleted", "›", onDeleted)
-        Box(Modifier.padding(24.dp)) {
-            Txt(
-                "More settings (wallpapers, chat colors, locked and hidden chats) arrive in the next release.",
-                14, color = p.sub,
-            )
-        }
-    }
-}

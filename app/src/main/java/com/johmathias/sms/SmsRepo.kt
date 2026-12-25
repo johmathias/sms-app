@@ -19,6 +19,7 @@ data class ThreadItem(
     val snippet: String,
     val date: Long,
     val unread: Int,
+    val photo: String? = null,
 )
 
 /** One text inside a conversation. */
@@ -27,7 +28,11 @@ data class Msg(
     val body: String,
     val date: Long,
     val mine: Boolean,
+    val failed: Boolean = false,
 )
+
+/** One SIM card of the phone. */
+data class Sim(val subId: Int, val slot: Int, val carrier: String)
 
 /** Everything that touches the phone's SMS database lives here. */
 object SmsRepo {
@@ -57,11 +62,32 @@ object SmsRepo {
         }
     }
 
+    /** Name and photo of a saved contact, or null when the number is not saved. */
+    fun contactInfo(ctx: Context, address: String): Pair<String, String?>? {
+        if (address.isBlank() || !hasContactsPermission(ctx)) return null
+        return try {
+            val uri = Uri.withAppendedPath(
+                ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
+                Uri.encode(address),
+            )
+            ctx.contentResolver.query(
+                uri,
+                arrayOf(
+                    ContactsContract.PhoneLookup.DISPLAY_NAME,
+                    ContactsContract.PhoneLookup.PHOTO_THUMBNAIL_URI,
+                ),
+                null, null, null,
+            )?.use { c -> if (c.moveToFirst()) Pair(c.getString(0) ?: address, c.getString(1)) else null }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     /** All conversations, newest first. */
     fun threads(ctx: Context): List<ThreadItem> {
         val order = LinkedHashMap<Long, ThreadItem>()
         val unread = HashMap<Long, Int>()
-        val names = HashMap<String, String>()
+        val infos = HashMap<String, Pair<String, String?>?>()
         try {
             ctx.contentResolver.query(
                 Telephony.Sms.CONTENT_URI,
@@ -86,8 +112,8 @@ object SmsRepo {
                         unread[tid] = (unread[tid] ?: 0) + 1
                     }
                     if (!order.containsKey(tid)) {
-                        val name = names.getOrPut(addr) { contactName(ctx, addr) ?: addr }
-                        order[tid] = ThreadItem(tid, addr, name, body, date, 0)
+                        val info = infos.getOrPut(addr) { contactInfo(ctx, addr) }
+                        order[tid] = ThreadItem(tid, addr, info?.first ?: addr, body, date, 0, info?.second)
                     }
                 }
             }
@@ -118,6 +144,7 @@ object SmsRepo {
                             body = c.getString(1) ?: "",
                             date = c.getLong(2),
                             mine = c.getInt(3) != Telephony.Sms.MESSAGE_TYPE_INBOX,
+                            failed = c.getInt(3) == Telephony.Sms.MESSAGE_TYPE_FAILED,
                         ),
                     )
                 }
@@ -144,16 +171,34 @@ object SmsRepo {
         }
     }
 
-    /** Sends a real SMS and saves it in the Sent box. */
-    fun send(ctx: Context, address: String, body: String): Boolean {
+    /** The SIM cards found in the phone (empty or one entry when the phone has one SIM). */
+    fun sims(ctx: Context): List<Sim> {
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_PHONE_STATE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return emptyList()
+        return try {
+            val sm = ctx.getSystemService(android.telephony.SubscriptionManager::class.java)
+            @Suppress("MissingPermission")
+            val list = sm?.activeSubscriptionInfoList ?: emptyList()
+            list.sortedBy { it.simSlotIndex }.map {
+                Sim(it.subscriptionId, it.simSlotIndex + 1, (it.carrierName ?: "").toString())
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    /** Sends a real SMS and saves it in the Sent box. subId -1 means the phone's default SIM. */
+    fun send(ctx: Context, address: String, body: String, subId: Int = -1): Boolean {
         val to = address.trim()
         if (to.isEmpty() || body.isBlank()) return false
-        return try {
+        try {
             val sms: SmsManager = if (Build.VERSION.SDK_INT >= 31) {
-                ctx.getSystemService(SmsManager::class.java)
+                val base = ctx.getSystemService(SmsManager::class.java)
+                if (subId >= 0) base.createForSubscriptionId(subId) else base
             } else {
                 @Suppress("DEPRECATION")
-                SmsManager.getDefault()
+                if (subId >= 0) SmsManager.getSmsManagerForSubscriptionId(subId) else SmsManager.getDefault()
             }
             val parts = sms.divideMessage(body)
             if (parts.size > 1) {
@@ -161,6 +206,10 @@ object SmsRepo {
             } else {
                 sms.sendTextMessage(to, null, body, null, null)
             }
+        } catch (e: Exception) {
+            return false
+        }
+        try {
             val v = ContentValues().apply {
                 put(Telephony.Sms.ADDRESS, to)
                 put(Telephony.Sms.BODY, body)
@@ -169,10 +218,93 @@ object SmsRepo {
                 put(Telephony.Sms.SEEN, 1)
             }
             ctx.contentResolver.insert(Telephony.Sms.Sent.CONTENT_URI, v)
-            true
         } catch (e: Exception) {
-            false
+            // sent, but could not be saved (not the default app)
         }
+        return true
+    }
+
+    /** Erase one text from the phone. Only works while this is the default SMS app. */
+    fun deleteMessage(ctx: Context, id: Long): Boolean = try {
+        ctx.contentResolver.delete(Telephony.Sms.CONTENT_URI, "_id = ?", arrayOf(id.toString()))
+        true
+    } catch (e: Exception) {
+        false
+    }
+
+    /** Erase texts older than the given time, except in the listed conversations. */
+    fun deleteOlderThan(ctx: Context, before: Long, keepThreads: Set<Long>, keepIds: Set<Long>): Int {
+        var n = 0
+        try {
+            val ids = ArrayList<Long>()
+            ctx.contentResolver.query(
+                Telephony.Sms.CONTENT_URI,
+                arrayOf(Telephony.Sms._ID, Telephony.Sms.THREAD_ID),
+                "date < ?", arrayOf(before.toString()), null,
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    if (c.getLong(1) !in keepThreads && c.getLong(0) !in keepIds) ids.add(c.getLong(0))
+                }
+            }
+            for (id in ids) if (deleteMessage(ctx, id)) n++
+        } catch (e: Exception) {
+            // not the default app
+        }
+        return n
+    }
+
+    /** All texts as JSON text, for a backup file. */
+    fun exportJson(ctx: Context): String {
+        val a = org.json.JSONArray()
+        try {
+            ctx.contentResolver.query(
+                Telephony.Sms.CONTENT_URI,
+                arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.TYPE, Telephony.Sms.READ),
+                null, null, "date ASC",
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    a.put(
+                        org.json.JSONObject().put("a", c.getString(0) ?: "").put("b", c.getString(1) ?: "")
+                            .put("d", c.getLong(2)).put("t", c.getInt(3)).put("r", c.getInt(4)),
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            // nothing to export
+        }
+        return org.json.JSONObject().put("app", "sms-app").put("version", 1).put("messages", a).toString()
+    }
+
+    /** Puts texts from a backup file back. Returns how many were added. Needs the default app. */
+    fun importJson(ctx: Context, json: String): Int {
+        var added = 0
+        try {
+            val a = org.json.JSONObject(json).getJSONArray("messages")
+            for (i in 0 until a.length()) {
+                val o = a.getJSONObject(i)
+                val addr = o.getString("a")
+                val body = o.getString("b")
+                val date = o.getLong("d")
+                var exists = false
+                ctx.contentResolver.query(
+                    Telephony.Sms.CONTENT_URI, arrayOf(Telephony.Sms._ID),
+                    "date = ? AND address = ? AND body = ?", arrayOf(date.toString(), addr, body), null,
+                )?.use { c -> exists = c.moveToFirst() }
+                if (exists) continue
+                val v = ContentValues().apply {
+                    put(Telephony.Sms.ADDRESS, addr)
+                    put(Telephony.Sms.BODY, body)
+                    put(Telephony.Sms.DATE, date)
+                    put(Telephony.Sms.TYPE, o.optInt("t", 1))
+                    put(Telephony.Sms.READ, o.optInt("r", 1))
+                    put(Telephony.Sms.SEEN, 1)
+                }
+                if (ctx.contentResolver.insert(Telephony.Sms.CONTENT_URI, v) != null) added++
+            }
+        } catch (e: Exception) {
+            // bad file or not the default app
+        }
+        return added
     }
 
     /** Saves a text that just arrived. Returns the conversation id, or 0 if unknown. */

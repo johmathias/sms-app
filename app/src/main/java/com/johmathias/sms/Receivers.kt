@@ -15,6 +15,8 @@ class SmsDeliverReceiver : BroadcastReceiver() {
         if (parts.isNullOrEmpty()) return
         val address = parts[0].displayOriginatingAddress ?: return
         val body = parts.joinToString("") { it.displayMessageBody ?: "" }
+        // numbers you blocked never reach you
+        if (Prefs(context).isBlocked(address)) return
         val threadId = SmsRepo.saveIncoming(context, address, body, parts[0].timestampMillis)
         val shown = SmsRepo.contactName(context, address) ?: address
         Notif.show(context, shown, address, body, threadId)

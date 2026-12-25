@@ -6,6 +6,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Density
 
 /** The app's colors. Plain solid colors, black/white/silver, like the design. */
 class Pal(
@@ -51,11 +54,49 @@ private val LightPal = Pal(
 )
 
 val LocalPal = staticCompositionLocalOf { DarkPal }
+val LocalAnim = staticCompositionLocalOf { true }
+val LocalFont = staticCompositionLocalOf<FontFamily> { FontFamily.Default }
+
+private fun fontOf(name: String): FontFamily = when (name) {
+    "rounded" -> try {
+        FontFamily(android.graphics.Typeface.create("sans-serif-rounded", android.graphics.Typeface.NORMAL))
+    } catch (e: Exception) {
+        FontFamily.Default
+    }
+    "serif" -> FontFamily.Serif
+    "mono" -> FontFamily.Monospace
+    else -> FontFamily.Default
+}
 
 @Composable
-fun SmsTheme(content: @Composable () -> Unit) {
-    val pal = if (isSystemInDarkTheme()) DarkPal else LightPal
-    CompositionLocalProvider(LocalPal provides pal) {
+fun SmsTheme(prefs: Prefs, content: @Composable () -> Unit) {
+    val sys = isSystemInDarkTheme()
+    val dark = when (prefs.theme.value) {
+        "dark" -> true
+        "light" -> false
+        else -> sys
+    }
+    val pal = if (dark) DarkPal else LightPal
+    val base = LocalDensity.current
+    val scale = when (prefs.textSize.value) {
+        "small" -> 0.88f
+        "default" -> 1f
+        "large" -> 1.15f
+        "largest" -> 1.3f
+        else -> base.fontScale
+    }
+    CompositionLocalProvider(
+        LocalPal provides pal,
+        LocalAnim provides prefs.anim.value,
+        LocalFont provides fontOf(prefs.font.value),
+        LocalDensity provides Density(base.density, scale),
+    ) {
         MaterialTheme { content() }
     }
+}
+
+fun isDarkChoice(prefs: Prefs, system: Boolean): Boolean = when (prefs.theme.value) {
+    "dark" -> true
+    "light" -> false
+    else -> system
 }

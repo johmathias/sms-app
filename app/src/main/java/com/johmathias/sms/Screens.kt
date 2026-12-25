@@ -1,5 +1,14 @@
 package com.johmathias.sms
 
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -74,6 +83,7 @@ fun Txt(
         text = text,
         fontSize = size.sp,
         fontWeight = weight,
+        fontFamily = LocalFont.current,
         color = color,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
@@ -93,7 +103,31 @@ private fun initials(name: String): String {
 }
 
 @Composable
-fun Avatar(name: String, size: Dp = 52.dp) {
+fun Avatar(name: String, size: Dp = 52.dp, photo: String? = null) {
+    val ctx = LocalContext.current
+    val bmp by produceState<ImageBitmap?>(null, photo) {
+        value = if (photo == null) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                try {
+                    ctx.contentResolver.openInputStream(Uri.parse(photo))?.use {
+                        BitmapFactory.decodeStream(it)?.asImageBitmap()
+                    }
+                } catch (e: Exception) {
+                    null
+                }
+            }
+        }
+    }
+    val img = bmp
+    if (img != null) {
+        Image(
+            bitmap = img, contentDescription = null, contentScale = ContentScale.Crop,
+            modifier = Modifier.size(size).clip(CircleShape),
+        )
+        return
+    }
     val tones = listOf(
         Color(0xFF3A3A40), Color(0xFF55555C), Color(0xFF6E6E76),
         Color(0xFF85858D), Color(0xFF9A9AA2),
@@ -154,7 +188,7 @@ fun PillField(
             onValueChange = onChange,
             singleLine = maxLines == 1,
             maxLines = maxLines,
-            textStyle = TextStyle(color = p.fg, fontSize = 16.sp),
+            textStyle = TextStyle(color = p.fg, fontSize = 16.sp, fontFamily = LocalFont.current),
             cursorBrush = SolidColor(p.fg),
             keyboardOptions = KeyboardOptions(keyboardType = keyboard),
             modifier = Modifier.fillMaxWidth().focusRequester(fr),
