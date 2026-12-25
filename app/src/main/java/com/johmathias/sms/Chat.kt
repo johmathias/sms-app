@@ -257,8 +257,10 @@ private fun MessageMenu(
                         .border(0.5.dp, p.fg.copy(alpha = 0.12f), shape)
                         .align(if (item.m.mine) Alignment.End else Alignment.Start),
                 ) {
-                    fun row(label: String, key: String, color: Color = p.fg) =
+                    @Composable
+                    fun row(label: String, key: String, color: Color = p.fg) {
                         MenuItem(label, color) { onDismiss(); onAction(key) }
+                    }
                     if (item.sched != null) {
                         row("Reschedule", "resched")
                         row("Send now", "sendnow")
