@@ -37,8 +37,24 @@ data class Sim(val subId: Int, val slot: Int, val carrier: String)
 /** Everything that touches the phone's SMS database lives here. */
 object SmsRepo {
 
-    fun isDefault(ctx: Context): Boolean =
-        Telephony.Sms.getDefaultSmsPackage(ctx) == ctx.packageName
+    /** True when this app is the phone's default messaging app (checked two ways, because some phones answer only one). */
+    fun isDefault(ctx: Context): Boolean {
+        val byPackage = try {
+            Telephony.Sms.getDefaultSmsPackage(ctx) == ctx.packageName
+        } catch (e: Exception) {
+            false
+        }
+        if (byPackage) return true
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                val rm = ctx.getSystemService(android.app.role.RoleManager::class.java)
+                if (rm != null && rm.isRoleHeld(android.app.role.RoleManager.ROLE_SMS)) return true
+            } catch (e: Exception) {
+                // ignore
+            }
+        }
+        return false
+    }
 
     fun hasContactsPermission(ctx: Context): Boolean =
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_CONTACTS) ==
