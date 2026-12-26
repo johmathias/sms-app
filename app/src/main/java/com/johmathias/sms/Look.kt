@@ -25,7 +25,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
@@ -204,15 +209,64 @@ class BubStyle(
     val recvFill: Color,
     val recvLine: Color,
     val recvText: Color,
-    val sentShape: Shape,
-    val recvShape: Shape,
+    val radius: Int,
+    val tail: Boolean,
+    val padH: Int,
+    val padV: Int,
     val textSize: Int,
 )
 
 private fun cornerDp(c: String) = when (c) {
     "square" -> 8
-    "round" -> 28
-    else -> 22
+    "round" -> 24
+    else -> 18
+}
+
+/** Width of the little tail, reserved on that side of every bubble so a run of bubbles lines up. */
+const val TAIL_DP = 8
+
+/**
+ * An iMessage-style bubble. The tail is on the right for sent texts and on the left for received ones.
+ * The body is always [tailW] narrower than the box; [drawTail] says whether the curl is drawn.
+ */
+class BubbleShape(
+    private val mine: Boolean,
+    private val radiusDp: Float,
+    private val tailDp: Float,
+    private val drawTail: Boolean,
+) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val d = density.density
+        val w = size.width
+        val h = size.height
+        val tw = tailDp * d
+        val bw = w - tw
+        val r = minOf(radiusDp * d, h / 2f, bw / 2f)
+        val path = android.graphics.Path()
+        path.moveTo(r, 0f)
+        path.lineTo(bw - r, 0f)
+        path.arcTo(android.graphics.RectF(bw - 2 * r, 0f, bw, 2 * r), -90f, 90f)
+        if (drawTail && tw > 0f) {
+            val up = maxOf(r, h - 16f * d)
+            path.lineTo(bw, up)
+            path.cubicTo(bw, h - 7f * d, bw + tw * 0.25f, h - 3f * d, w - 1f * d, h - 0.8f * d)
+            path.cubicTo(w - tw * 0.2f, h, bw + tw * 0.1f, h, bw - tw * 0.9f, h)
+        } else {
+            path.lineTo(bw, h - r)
+            path.arcTo(android.graphics.RectF(bw - 2 * r, h - 2 * r, bw, h), 0f, 90f)
+        }
+        path.lineTo(r, h)
+        path.arcTo(android.graphics.RectF(0f, h - 2 * r, 2 * r, h), 90f, 90f)
+        path.lineTo(0f, r)
+        path.arcTo(android.graphics.RectF(0f, 0f, 2 * r, 2 * r), 180f, 90f)
+        path.close()
+        if (!mine) {
+            val m = android.graphics.Matrix()
+            m.setScale(-1f, 1f, w / 2f, 0f)
+            path.transform(m)
+        }
+        return Outline.Generic(path.asComposePath())
+    }
 }
 
 @Composable
@@ -250,7 +304,7 @@ fun rememberBubStyle(b: BubCfg, glass: String): BubStyle {
     }
     val line = if (p.dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f)
     val r = cornerDp(b.corner)
-    val small = if (b.corner == "square") 4 else 6
+    val ph = when (b.pad) { "compact" -> 12 to 6; "roomy" -> 18 to 11; else -> 14 to 8 }
     return remember(b, glass, p.dark) {
         BubStyle(
             sent = sentBrush,
@@ -258,8 +312,10 @@ fun rememberBubStyle(b: BubCfg, glass: String): BubStyle {
             recvFill = recvFill,
             recvLine = line,
             recvText = recvText,
-            sentShape = RoundedCornerShape(topStart = r.dp, topEnd = r.dp, bottomEnd = small.dp, bottomStart = r.dp),
-            recvShape = RoundedCornerShape(topStart = small.dp, topEnd = r.dp, bottomEnd = r.dp, bottomStart = r.dp),
+            radius = r,
+            tail = b.tail,
+            padH = ph.first,
+            padV = ph.second,
             textSize = 16 + b.size,
         )
     }

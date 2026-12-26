@@ -68,10 +68,12 @@ data class BubCfg(
     val look: String = "glass",
     val corner: String = "soft",
     val size: Int = 0,
+    val tail: Boolean = true,
+    val pad: String = "normal",
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("sent", sent).put("recv", recv).put("sentText", sentText).put("recvText", recvText)
-        .put("look", look).put("corner", corner).put("size", size)
+        .put("look", look).put("corner", corner).put("size", size).put("tail", tail).put("pad", pad)
 
     companion object {
         fun from(o: JSONObject?): BubCfg? {
@@ -79,6 +81,7 @@ data class BubCfg(
             return BubCfg(
                 o.optInt("sent", 0), o.optInt("recv", 0), o.optInt("sentText", 0), o.optInt("recvText", 0),
                 o.optString("look", "glass"), o.optString("corner", "soft"), o.optInt("size", 0),
+                o.optBoolean("tail", true), o.optString("pad", "normal"),
             )
         }
     }
@@ -99,6 +102,9 @@ class Prefs(context: Context) {
     val font = SPref(sp, "font", "system")
     val anim = BPref(sp, "anim", true)
     val glass = SPref(sp, "glass", "medium")
+    val uiScale = SPref(sp, "uiScale", "phone")
+    val notifCompact = BPref(sp, "notifCompact", false)
+    val notifButtons = BPref(sp, "notifButtons", true)
     val sounds = BPref(sp, "sounds", true)
     val vibrate = BPref(sp, "vibrate", true)
     val preview = BPref(sp, "preview", true)

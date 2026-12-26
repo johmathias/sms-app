@@ -84,7 +84,7 @@ sealed interface ChatItem {
         override val key: String get() = "s$at"
     }
 
-    data class M(val m: Msg, val sched: Sched? = null) : ChatItem {
+    data class M(val m: Msg, val sched: Sched? = null, val last: Boolean = true) : ChatItem {
         override val key: String get() = if (sched != null) "p${sched.id}" else "m${m.id}"
     }
 }
@@ -113,6 +113,12 @@ fun buildItems(ctx: android.content.Context, msgs: List<Msg>, waiting: List<Sche
     if (waiting.isNotEmpty()) {
         out.add(ChatItem.Sep("Scheduled", -1L))
         for (s in waiting.sortedBy { it.at }) out.add(ChatItem.M(Msg(-s.id, s.body, s.at, true), s))
+    }
+    // the last text of a run from the same person gets the little tail
+    for (i in out.indices) {
+        val cur = out[i] as? ChatItem.M ?: continue
+        val next = out.getOrNull(i + 1) as? ChatItem.M
+        out[i] = cur.copy(last = next == null || next.m.mine != cur.m.mine)
     }
     return out
 }
@@ -154,8 +160,11 @@ fun MsgBubble(
     val longCb by rememberUpdatedState(onLong)
     val numCb by rememberUpdatedState(onNumber)
     val retryCb by rememberUpdatedState(onRetry)
-    val padH = with(density) { 16.dp.toPx() }
-    val padV = with(density) { 10.dp.toPx() }
+    val tailW = if (style.tail) TAIL_DP else 0
+    val padStart = style.padH + if (!m.mine) tailW else 0
+    val padEnd = style.padH + if (m.mine) tailW else 0
+    val padH = with(density) { padStart.dp.toPx() }
+    val padV = with(density) { style.padV.dp.toPx() }
 
     val gestures = if (interactive) {
         Modifier.pointerInput(body, m.failed) {
@@ -178,12 +187,11 @@ fun MsgBubble(
     } else {
         Modifier
     }
-    val edge = if (highlight) Modifier.border(2.dp, p.fg, RoundedCornerShape(24.dp)) else Modifier
+    val edge = if (highlight) Modifier.border(2.dp, p.fg, RoundedCornerShape(20.dp)) else Modifier
 
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = if (m.mine) Alignment.End else Alignment.Start,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (smart != null) {
             val time = android.text.format.DateFormat.getTimeFormat(ctx).format(Date(m.date))
@@ -193,11 +201,14 @@ fun MsgBubble(
         } else if (isEmojiOnly(body)) {
             Box(Modifier.padding(horizontal = 6.dp).then(gestures)) { Txt(body.trim(), 44) }
         } else {
-            val shape = if (m.mine) style.sentShape else style.recvShape
+            val shape = remember(m.mine, style.radius, style.tail, item.last) {
+                BubbleShape(m.mine, style.radius.toFloat(), tailW.toFloat(), style.tail && item.last)
+            }
             val box = Modifier.widthIn(max = 300.dp).clip(shape).then(
                 if (m.mine) Modifier.background(style.sent) else
                     Modifier.background(style.recvFill).border(0.5.dp, style.recvLine, shape),
-            ).then(edge).then(gestures).padding(horizontal = 16.dp, vertical = 10.dp)
+            ).then(edge).then(gestures)
+                .padding(start = padStart.dp, end = padEnd.dp, top = style.padV.dp, bottom = style.padV.dp)
             val text: AnnotatedString = remember(body, nums) {
                 buildAnnotatedString {
                     append(body)
@@ -472,8 +483,7 @@ fun ChatScreen(
                 Modifier.weight(1f).fillMaxWidth(),
                 state = listState,
                 reverseLayout = true,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
             ) {
                 items(rev, key = { it.key }) { item ->
                     when (item) {
@@ -486,15 +496,17 @@ fun ChatScreen(
                             ) { Txt(item.label, 13, color = p.sub) }
                         }
 
-                        is ChatItem.M -> MsgBubble(
-                            item, style,
-                            highlight = flash == item.m.id,
-                            starred = item.m.id in store.starred,
-                            interactive = true,
-                            onLong = { menuFor = item },
-                            onNumber = { numSheet = it },
-                            onRetry = { onRetry(item.m) },
-                        )
+                        is ChatItem.M -> Box(Modifier.padding(bottom = if (item.last) 8.dp else 2.dp)) {
+                            MsgBubble(
+                                item, style,
+                                highlight = flash == item.m.id,
+                                starred = item.m.id in store.starred,
+                                interactive = true,
+                                onLong = { menuFor = item },
+                                onNumber = { numSheet = it },
+                                onRetry = { onRetry(item.m) },
+                            )
+                        }
                     }
                 }
             }

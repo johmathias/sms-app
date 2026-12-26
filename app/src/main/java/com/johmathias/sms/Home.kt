@@ -536,6 +536,8 @@ fun HomeScreen(
     onSecret: (ThreadItem, String) -> Unit,
     onQuickSend: (ThreadItem, String) -> Unit,
     onToast: (String) -> Unit,
+    notifOff: Boolean = false,
+    onFixNotif: () -> Unit = {},
 ) {
     val p = LocalPal.current
     val store = LocalStore.current
@@ -673,6 +675,7 @@ fun HomeScreen(
                     }
                 }
                 if (!isDefault) item { DefaultBanner(onMakeDefault) }
+                if (notifOff) item { NotifBanner(onFixNotif) }
                 if (pinned.isNotEmpty()) {
                     item {
                         PinnedRow(pinned, store, { if (selecting) toggleSel(it) else onOpen(it) }) { if (!selecting) menuFor = it }

@@ -234,6 +234,25 @@ fun DefaultBanner(onMakeDefault: () -> Unit) {
     }
 }
 
+@Composable
+fun NotifBanner(onFix: () -> Unit) {
+    val p = LocalPal.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(p.card)
+            .border(0.5.dp, p.fg.copy(alpha = 0.12f), RoundedCornerShape(24.dp))
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Txt("Notifications are off", 17, FontWeight.Medium)
+        Txt("You will not see new texts until you open the app. Turn notifications on to get them.", 14, color = p.sub)
+        PillButton("Turn on notifications", onFix)
+    }
+}
+
 // ---------- screens ----------
 
 @Composable

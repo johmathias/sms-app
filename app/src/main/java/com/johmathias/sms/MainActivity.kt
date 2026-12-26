@@ -149,6 +149,8 @@ fun App(
     var granted by remember { mutableStateOf(hasCorePermissions(ctx)) }
     var isDefault by remember { mutableStateOf(SmsRepo.isDefault(ctx)) }
     var tick by remember { mutableIntStateOf(0) }
+    var notifOff by remember { mutableStateOf(false) }
+    var notifAsked by remember { mutableStateOf(false) }
     var threads by remember { mutableStateOf(emptyList<ThreadItem>()) }
     var sims by remember { mutableStateOf(emptyList<Sim>()) }
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
@@ -214,6 +216,7 @@ fun App(
         isDefault = SmsRepo.isDefault(ctx)
         granted = hasCorePermissions(ctx)
         sims = SmsRepo.sims(ctx)
+        notifOff = !Notif.status(ctx, prefs).enabled
         tick++
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
@@ -350,6 +353,22 @@ fun App(
 
     when (val s = screen) {
         is Screen.Home -> HomeScreen(
+            notifOff = notifOff,
+            onFixNotif = {
+                if (Build.VERSION.SDK_INT >= 33 && !notifAsked) {
+                    notifAsked = true
+                    permLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                } else {
+                    try {
+                        ctx.startActivity(
+                            Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName),
+                        )
+                    } catch (e: Exception) {
+                        // no settings app
+                    }
+                }
+            },
             threads = threads,
             isDefault = isDefault,
             onMakeDefault = makeDefault,

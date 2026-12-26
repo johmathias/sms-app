@@ -68,6 +68,15 @@ private fun fontOf(name: String): FontFamily = when (name) {
     else -> FontFamily.Default
 }
 
+fun uiFactor(v: String): Float = when (v) {
+    "70" -> 0.70f
+    "80" -> 0.80f
+    "90" -> 0.90f
+    "110" -> 1.10f
+    "120" -> 1.20f
+    else -> 1f
+}
+
 @Composable
 fun SmsTheme(prefs: Prefs, content: @Composable () -> Unit) {
     val sys = isSystemInDarkTheme()
@@ -89,7 +98,7 @@ fun SmsTheme(prefs: Prefs, content: @Composable () -> Unit) {
         LocalPal provides pal,
         LocalAnim provides prefs.anim.value,
         LocalFont provides fontOf(prefs.font.value),
-        LocalDensity provides Density(base.density, scale),
+        LocalDensity provides Density(base.density * uiFactor(prefs.uiScale.value), scale),
     ) {
         MaterialTheme { content() }
     }

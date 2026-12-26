@@ -322,6 +322,15 @@ fun BubblePicker(cfg: BubCfg, onChange: (BubCfg) -> Unit) {
         Chips(listOf("square" to "Square", "soft" to "Soft", "round" to "Round"), cfg.corner, Modifier.padding(horizontal = 20.dp)) {
             onChange(cfg.copy(corner = it))
         }
+        Spacer(Modifier.height(8.dp))
+        CardColumn { SwitchRow("Bubble tail", "The small curl on the last bubble, like Apple Messages", cfg.tail) { onChange(cfg.copy(tail = it)) } }
+        SectionLabel("Bubble size")
+        Chips(listOf("compact" to "Compact", "normal" to "Normal", "roomy" to "Roomy"), cfg.pad, Modifier.padding(horizontal = 20.dp)) {
+            onChange(cfg.copy(pad = it))
+        }
+        Box(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
+            Txt("Compact makes bubbles tighter around the words. Use it if your phone makes them look big.", 12, color = p.sub)
+        }
         SectionLabel("Text size")
         Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             StepButton("−") { if (cfg.size > -3) onChange(cfg.copy(size = cfg.size - 1)) }

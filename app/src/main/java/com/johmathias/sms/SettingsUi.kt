@@ -24,9 +24,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import android.net.Uri
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -132,6 +136,12 @@ fun SettingsScreen(
                     ) { prefs.textSize.value = it }
                     Box(Modifier.padding(horizontal = 24.dp, vertical = 10.dp)) { Txt("Habari! Tutaonana kesho saa tatu.", 16) }
                     Note(if (prefs.textSize.value == "system") "Follows the text size in your phone settings, like your other apps." else "Overrides the phone setting for this app only.")
+                    SectionLabel("Display size")
+                    Chips(
+                        listOf("80" to "80%", "90" to "90%", "phone" to "Phone", "110" to "110%", "120" to "120%"),
+                        prefs.uiScale.value, Modifier.padding(horizontal = 20.dp),
+                    ) { prefs.uiScale.value = it }
+                    Note("Some phones, like OriginOS, make apps look bigger. Choose 90% or 80% to make everything here smaller: bubbles, menus and pop-ups. Text size above works on top of this.")
                     SectionLabel("Font")
                     Chips(
                         listOf("system" to "System", "rounded" to "Rounded", "serif" to "Serif", "mono" to "Mono"),
@@ -153,6 +163,53 @@ fun SettingsScreen(
                 }
 
                 "notif" -> {
+                    var chk by remember { mutableIntStateOf(0) }
+                    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { chk++ }
+                    val st = remember(chk, prefs.sounds.value, prefs.vibrate.value, prefs.sound.value) { Notif.status(ctx, prefs) }
+                    fun open(i: Intent) {
+                        try { ctx.startActivity(i) } catch (e: Exception) {
+                            Toast.makeText(ctx, "Your phone could not open that page", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    SectionLabel("Notification check")
+                    CardColumn {
+                        NavRow("Notifications", if (st.enabled) "Allowed" else "Blocked. Tap to allow", if (st.enabled) "On" else "Off") {
+                            open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+                        }
+                        NavRow(
+                            "Pop-up on screen",
+                            if (!st.channelOn) "This channel is switched off. Tap to turn it on" else if (st.popup) "Messages pop up at the top" else "Off. Tap, then allow pop-up (floating) notifications",
+                            if (st.channelOn && st.popup) "On" else "Off",
+                        ) {
+                            open(
+                                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                                    .putExtra(Settings.EXTRA_CHANNEL_ID, Notif.channelFor(ctx, prefs)),
+                            )
+                        }
+                        NavRow(
+                            "Battery", if (st.batteryFree) "Not restricted" else "Your phone may stop this app in the background. Tap to allow",
+                            if (st.batteryFree) "OK" else "Limited",
+                        ) {
+                            if (st.batteryFree) {
+                                open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
+                            } else {
+                                open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.packageName)))
+                            }
+                        }
+                        NavRow("Send a test notification", "Check that it shows and pops up") {
+                            val ok = Notif.test(ctx)
+                            Toast.makeText(ctx, if (ok) "Test sent. Look at the top of the screen" else "Blocked by your phone. Allow notifications first", Toast.LENGTH_LONG).show()
+                            chk++
+                        }
+                    }
+                    Note("On iQOO and OriginOS, also open App info for this app. Turn on Autostart, set Battery to No restrictions (or Allow background activity), and allow Floating notifications and Lock screen notifications.")
+                    Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                        PillButton("Open App info", {
+                            open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
+                        })
+                    }
+                    SectionLabel("Sound and vibration")
                     CardColumn {
                         SwitchRow("Sounds", null, prefs.sounds.value) { prefs.sounds.value = it }
                         SwitchRow("Vibration", null, prefs.vibrate.value) { prefs.vibrate.value = it }
@@ -160,17 +217,15 @@ fun SettingsScreen(
                     }
                     SectionLabel("Notification sound")
                     Chips(listOf("default" to "Phone default", "vibrate" to "Vibrate only"), prefs.sound.value, Modifier.padding(horizontal = 20.dp)) { prefs.sound.value = it }
-                    Note("Locked and hidden chats always show only \"New message\". Notifications have Copy code, Reply and Mark as read.")
+                    SectionLabel("Size")
+                    CardColumn {
+                        SwitchRow("Compact notifications", "One short line, no expanding text. Makes the pop-up smaller", prefs.notifCompact.value) { prefs.notifCompact.value = it }
+                        SwitchRow("Buttons", "Copy code, Reply and Mark as read. Turn off for a smaller pop-up", prefs.notifButtons.value) { prefs.notifButtons.value = it }
+                    }
+                    Note("The pop-up itself is drawn by your phone, so I can't change its width. These two switches make it shorter. Locked and hidden chats always show only \"New message\".")
                     Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                         PillButton("Open Android notification settings", {
-                            try {
-                                ctx.startActivity(
-                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                        .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName),
-                                )
-                            } catch (e: Exception) {
-                                // no settings app
-                            }
+                            open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
                         })
                     }
                 }
