@@ -102,7 +102,7 @@ class Prefs(context: Context) {
     val font = SPref(sp, "font", "system")
     val anim = BPref(sp, "anim", true)
     val glass = SPref(sp, "glass", "medium")
-    val uiScale = SPref(sp, "uiScale", "phone")
+    val uiScale = SPref(sp, "uiScale", "90")
     val notifCompact = BPref(sp, "notifCompact", false)
     val notifButtons = BPref(sp, "notifButtons", true)
     val sounds = BPref(sp, "sounds", true)
@@ -113,7 +113,7 @@ class Prefs(context: Context) {
     val spam = BPref(sp, "spam", true)
     val autoDel = SPref(sp, "autoDel", "never")
     val codeHash = SPref(sp, "codeHash", "")
-    val simDef = SPref(sp, "simDef", "ask")
+    val simDef = SPref(sp, "simDef", "first")
 
     var wall by mutableStateOf(WallCfg.from(parse(sp.getString("wall", null))) ?: WallCfg())
         private set

@@ -230,7 +230,26 @@ fun DefaultBanner(onMakeDefault: () -> Unit) {
             "To send and receive texts here, set this app as your default messaging app. You can switch back any time in Android settings.",
             14, color = p.sub,
         )
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        Txt("Your phone is now using: ${SmsRepo.defaultAppName(ctx)}", 13, color = p.sub)
         PillButton("Set as default", onMakeDefault)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(50))
+                .clickable {
+                    try {
+                        ctx.startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    } catch (e: Exception) {
+                        // no settings page
+                    }
+                }
+                .padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) { Txt("Open phone's default apps", 14, FontWeight.Medium, p.sub) }
     }
 }
 

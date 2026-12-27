@@ -239,7 +239,7 @@ fun CardBody(
 ) {
     val p = LocalPal.current
     val ctx = LocalContext.current
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(22.dp)
     val tag = if (hiddenMark) "Hidden" else label
     Row(
         modifier
@@ -248,9 +248,9 @@ fun CardBody(
             .background(p.card)
             .border(if (selected) 1.5.dp else 0.5.dp, if (selected) p.fg else p.fg.copy(alpha = 0.10f), shape)
             .combinedClickable(onClick = onClick, onLongClick = onLong)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (selectMode) {
             Box(
@@ -263,34 +263,34 @@ fun CardBody(
             ) { if (selected) Txt("✓", 14, FontWeight.Bold, p.accentFg) }
         }
         Box {
-            Avatar(t.name, 52.dp, if (locked) null else t.photo)
-            if (t.unread > 0) UnreadDot(Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp), 18.dp)
+            Avatar(t.name, 44.dp, if (locked) null else t.photo)
+            if (t.unread > 0) UnreadDot(Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp), 14.dp)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Txt(t.name, 18, FontWeight.Bold, maxLines = 1)
+            Txt(t.name, 16, FontWeight.Bold, maxLines = 1)
             if (locked) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Lock, null, tint = p.sub, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.Lock, null, tint = p.sub, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(6.dp))
-                    Txt("Locked chat", 16, color = p.sub, maxLines = 1)
+                    Txt("Locked chat", 14, color = p.sub, maxLines = 1)
                 }
             } else {
-                Txt(t.snippet, 16, color = p.sub, maxLines = 2)
+                Txt(t.snippet, 14, color = p.sub, maxLines = 2)
             }
         }
         Column(
             Modifier.align(Alignment.Top),
             horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Txt(formatTime(ctx, t.date), 13, color = p.sub)
+            Txt(formatTime(ctx, t.date), 12, color = p.sub)
             if (tag != null) {
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(50))
                         .background(p.track)
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                ) { Txt(tag, 14, color = p.sub) }
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                ) { Txt(tag, 12, color = p.sub) }
             }
         }
     }
@@ -605,13 +605,15 @@ fun HomeScreen(
     }
 
     Box(Modifier.fillMaxSize().background(p.bg)) {
-        Box(Modifier.fillMaxWidth().height(380.dp)) {
-            if (prefs.wall.kind == "gradient") {
-                GradientWall(prefs.wall, Modifier.fillMaxSize())
-            } else {
+        if (prefs.wall.kind != "plain") {
+            // the chosen wallpaper covers the whole screen, with a light veil so the text stays easy to read
+            Wallpaper(prefs.wall, Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(p.bg.copy(alpha = if (p.dark) 0.25f else 0.18f)))
+        } else {
+            Box(Modifier.fillMaxWidth().height(380.dp)) {
                 GradientHeader(Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, p.bg))))
             }
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, p.bg))))
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 150.dp)) {
             if (query.isNotBlank()) {
@@ -637,7 +639,7 @@ fun HomeScreen(
                         Spacer(Modifier.width(10.dp))
                         Txt(
                             if (selecting) "${sel.size} selected" else "Messages",
-                            if (selecting) 28 else 36, FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1,
+                            if (selecting) 26 else 32, FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1,
                         )
                         if (!selecting) {
                             Row(
@@ -693,8 +695,8 @@ fun HomeScreen(
             }
         }
 
-        // soft fade behind the bottom bar
-        Box(
+        // soft fade behind the bottom bar (only on the plain background, so a wallpaper never shows a band)
+        if (prefs.wall.kind == "plain") Box(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()

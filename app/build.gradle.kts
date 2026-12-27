@@ -12,8 +12,9 @@ android {
         applicationId = "com.johmathias.sms"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1"
+        val run = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+        versionCode = run
+        versionName = "0.3.$run"
     }
 
     buildTypes {

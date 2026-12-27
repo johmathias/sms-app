@@ -381,7 +381,6 @@ fun ChatScreen(
     var schedOpen by remember { mutableStateOf(false) }
     var reschedId by remember { mutableStateOf<Long?>(null) }
     var flash by remember { mutableStateOf<Long?>(null) }
-    var simPick by remember { mutableIntStateOf(0) }
 
     BackHandler(enabled = panel != null) { panel = if (panel == "main") null else "main" }
 
@@ -402,8 +401,7 @@ fun ChatScreen(
     val dual = subs.size > 1
     val subId: Int = when {
         !dual -> -1
-        prefs.simDef.value == "ask" -> subs[simPick % subs.size].subId
-        else -> prefs.simDef.value.toIntOrNull() ?: subs[0].subId
+        else -> prefs.simDef.value.toIntOrNull()?.takeIf { id -> subs.any { it.subId == id } } ?: subs[0].subId
     }
 
     fun doSend() {
@@ -568,16 +566,6 @@ fun ChatScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (dual && prefs.simDef.value == "ask") {
-                            val s = subs[simPick % subs.size]
-                            Box(
-                                Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(p.track)
-                                    .clickable { simPick = (simPick + 1) % subs.size }
-                                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                            ) { Txt("SIM ${s.slot} ${s.carrier}".trim() + "  ⇄", 12, FontWeight.Medium) }
-                        }
                         PillField(
                             text, { text = it }, "Text message",
                             Modifier

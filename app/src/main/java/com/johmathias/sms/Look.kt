@@ -223,7 +223,7 @@ private fun cornerDp(c: String) = when (c) {
 }
 
 /** Width of the little tail, reserved on that side of every bubble so a run of bubbles lines up. */
-const val TAIL_DP = 8
+const val TAIL_DP = 10
 
 /**
  * An iMessage-style bubble. The tail is on the right for sent texts and on the left for received ones.
@@ -247,9 +247,9 @@ class BubbleShape(
         path.lineTo(bw - r, 0f)
         path.arcTo(android.graphics.RectF(bw - 2 * r, 0f, bw, 2 * r), -90f, 90f)
         if (drawTail && tw > 0f) {
-            val up = maxOf(r, h - 16f * d)
+            val up = maxOf(r, h - 18f * d)
             path.lineTo(bw, up)
-            path.cubicTo(bw, h - 7f * d, bw + tw * 0.25f, h - 3f * d, w - 1f * d, h - 0.8f * d)
+            path.cubicTo(bw, h - 8f * d, bw + tw * 0.2f, h - 2.5f * d, w - 0.5f * d, h - 0.5f * d)
             path.cubicTo(w - tw * 0.2f, h, bw + tw * 0.1f, h, bw - tw * 0.9f, h)
         } else {
             path.lineTo(bw, h - r)

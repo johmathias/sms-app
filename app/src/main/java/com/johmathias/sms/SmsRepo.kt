@@ -37,6 +37,14 @@ data class Sim(val subId: Int, val slot: Int, val carrier: String)
 /** Everything that touches the phone's SMS database lives here. */
 object SmsRepo {
 
+    /** The name of the app your phone currently uses for texts, for the banner. */
+    fun defaultAppName(ctx: Context): String = try {
+        val pkg = Telephony.Sms.getDefaultSmsPackage(ctx)
+        if (pkg == null) "none" else ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
+    } catch (e: Exception) {
+        "unknown"
+    }
+
     /** True when this app is the phone's default messaging app (checked two ways, because some phones answer only one). */
     fun isDefault(ctx: Context): Boolean {
         val byPackage = try {

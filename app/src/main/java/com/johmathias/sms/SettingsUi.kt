@@ -310,9 +310,10 @@ fun SettingsScreen(
                 }
 
                 "sims" -> {
-                    Note("Default SIM for new texts. You can still change it for each text.")
-                    val opts = listOf("ask" to "Ask every time") + sims.map { it.subId.toString() to "SIM ${it.slot} ${it.carrier}".trim() }
-                    Chips(opts, prefs.simDef.value, Modifier.padding(horizontal = 20.dp)) { prefs.simDef.value = it }
+                    Note("The SIM that sends your texts. Change it here whenever you need a different one.")
+                    val opts = sims.map { it.subId.toString() to "SIM ${it.slot} ${it.carrier}".trim() }
+                    val cur = prefs.simDef.value.takeIf { v -> opts.any { it.first == v } } ?: opts.firstOrNull()?.first ?: ""
+                    Chips(opts, cur, Modifier.padding(horizontal = 20.dp)) { prefs.simDef.value = it }
                 }
 
                 "autodel" -> {
@@ -352,7 +353,7 @@ fun SettingsScreen(
                     Box(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) { PillButton("Restore from a backup", onRestore, enabled = isDefault) }
                     Note("Bring messages back after a new phone. Needs this app to be your default SMS app.")
                     SectionLabel("About")
-                    CardColumn { NavRow("Version", "Messages is SMS only: no internet, no accounts.", "0.2", null) }
+                    CardColumn { NavRow("Version", "Messages is SMS only: no internet, no accounts.", try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "" } catch (e: Exception) { "" }, null) }
                 }
             }
             Spacer(Modifier.height(40.dp))
